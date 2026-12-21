@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 DEFAULT_CONFIG = Path.home() / ".config" / "synology-storage" / "config.json"
 
 
@@ -91,6 +91,17 @@ def digest(path):
     if fingerprint(path) != before:
         raise StorageError("File changed during verification; retry when idle.")
     return value.hexdigest()
+
+
+def verify_pair(source, target):
+    """Compare two distinct files, checking both across the entire read window."""
+    before = fingerprint(source), fingerprint(target)
+    if source == target or (before[0][1] and before[0][:2] == before[1][:2]):
+        raise StorageError("Source and destination refer to the same file. Choose a separate copy.")
+    first, second = digest(source), digest(target)
+    if (fingerprint(source), fingerprint(target)) != before:
+        raise StorageError("Files changed during comparison; retry when idle.")
+    return dict(verified=first == second, source_sha256=first, destination_sha256=second)
 
 
 def scan(root, pattern, limit, max_entries, recursive):
@@ -207,8 +218,7 @@ def run(config, args):
         return dict(applied=True, operation="mkdir")
     target = resolve_path(config, args.to_root, args.to_path, write=args.command == "copy")
     if args.command == "verify":
-        first, second = digest(path), digest(target)
-        return dict(verified=first == second, source_sha256=first, destination_sha256=second)
+        return verify_pair(path, target)
     return copy_verified(path, target, args.apply)
 
 

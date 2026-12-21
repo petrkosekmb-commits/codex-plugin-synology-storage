@@ -73,6 +73,11 @@ for large files or slow networks. Exit codes: 0 success/preview, 1 different
 hashes, 2 failure. JSON output is intended for local use and can contain private
 filenames. `truncated` or `skipped` means a listing/search may be incomplete.
 
+`verify` requires two distinct files. It rejects the same path or a matching
+filesystem identity (including detectable hard links). It also checks both
+files for changes across the comparison. If a change is detected, it returns
+exit code 2. Retry when both files are idle.
+
 ## Existing backup status
 
 Optionally add `sync_status_file` with an absolute path to an external JSON file.
@@ -114,6 +119,9 @@ Vlastní nastavení uložte mimo repozitář do
 pomocí `writable: true`. Stávající zálohování a offline frontu plugin nemění.
 Příklady zadání: „Najdi na NAS PDF s fakturami“, „Ověř kopii tohoto souboru“,
 „Kolik místa zbývá?“ nebo „Zkontroluj stav mého zálohování“.
+
+Příkaz `verify` vyžaduje dva samostatné soubory. Pokud rozpozná tentýž
+soubor pod dvěma názvy nebo zjistí změnu během porovnání, vrátí kód 2.
 
 Zdraví disků a RAID tato verze nečte. Při chybě může zůstat neúplný cílový
 soubor; zdroj se nikdy nemaže. Veřejně nesdílejte místní konfiguraci ani výpisy.

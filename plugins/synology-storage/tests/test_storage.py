@@ -96,6 +96,44 @@ class StorageTests(unittest.TestCase):
             with self.assertRaises(storage.StorageError):
                 storage.resolve_path(self.config, "local", "report.txt")
 
+    def test_verify_distinct_copies_match(self):
+        source, copy = self.source / "report.txt", self.target / "copy.txt"
+        copy.write_bytes(source.read_bytes())
+        result = storage.verify_pair(source, copy)
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["source_sha256"], result["destination_sha256"])
+
+    def test_verify_rejects_same_file_across_aliases(self):
+        self.config["roots"]["alias"] = self.config["roots"]["local"]
+        self.save_config()
+        code, result = self.cli("verify", "--root", "local", "--path", "report.txt",
+                                "--to-root", "alias", "--to-path", "report.txt")
+        self.assertEqual(code, 2)
+        self.assertNotIn("verified", result)
+        self.assertNotIn(str(self.base), json.dumps(result))
+
+    def test_verify_rejects_hard_link(self):
+        source, alias = self.source / "report.txt", self.target / "alias.txt"
+        try:
+            alias.hardlink_to(source)
+        except OSError:
+            self.skipTest("Filesystem does not support hard links")
+        with self.assertRaises(storage.StorageError):
+            storage.verify_pair(source, alias)
+
+    def test_verify_rejects_change_during_second_read(self):
+        source, copy = self.source / "report.txt", self.target / "copy.txt"
+        copy.write_bytes(source.read_bytes())
+        digest = storage.digest
+
+        def read(path):
+            if path == copy:
+                source.write_bytes(b"modified")
+            return digest(path)
+
+        with patch.object(storage, "digest", side_effect=read), self.assertRaises(storage.StorageError):
+            storage.verify_pair(source, copy)
+
     def test_verify_mismatch_exit(self):
         (self.target / "other.txt").write_text("other")
         code, data = self.cli("verify", "--root", "local", "--path", "report.txt", "--to-root", "nas", "--to-path", "other.txt")
